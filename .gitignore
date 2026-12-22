@@ -1,0 +1,24 @@
+# Generated products, local audio and credentials stay out of releases.
+.DS_Store
+__pycache__/
+*.pyc
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/
+build/
+.venv/
+.env
+*.wav
+*.aiff
+*.cact
+*.safetensors
+*.mlmodelc/
+*.zip
+*.mobileprovision
+*.p12
+*.key
+*.pem
+*.ipa
+*.app/
+.cache/

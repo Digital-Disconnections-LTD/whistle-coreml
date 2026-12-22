@@ -1,0 +1,65 @@
+name: Whistle
+options:
+  createIntermediateGroups: true
+  deploymentTarget:
+    macOS: "15.0"
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_NSMicrophoneUsageDescription: "Whistle uses the microphone only when you record. Speech is transcribed on your device."
+    PRODUCT_NAME: Whistle
+    PRODUCT_BUNDLE_IDENTIFIER: com.digitaldisconnections.whistle.sample
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: 1
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    COREML_CODEGEN_LANGUAGE: None
+targetTemplates:
+  Sample:
+    type: application
+    sources:
+      - path: Demo
+        excludes:
+          - "*.entitlements"
+      - path: Swift/Audio.swift
+      - path: Swift/Whistle.swift
+      - path: Models
+        excludes:
+          - "*.mlpackage"
+        buildPhase: resources
+      - path: Models/Encoder.mlpackage
+        buildPhase: sources
+      - path: Models/Decoder.mlpackage
+        buildPhase: sources
+targets:
+  WhistleMac:
+    templates: [Sample]
+    platform: macOS
+    settings:
+      base:
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_RESOURCE_ACCESS_AUDIO_INPUT: YES
+        CODE_SIGN_ENTITLEMENTS: Demo/Mac.entitlements
+  WhistleMobile:
+    templates: [Sample]
+    platform: iOS
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeRight UIInterfaceOrientationLandscapeLeft
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeRight UIInterfaceOrientationLandscapeLeft
+schemes:
+  WhistleMac:
+    build:
+      targets:
+        WhistleMac: all
+  WhistleMobile:
+    build:
+      targets:
+        WhistleMobile: all

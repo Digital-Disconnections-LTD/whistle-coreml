@@ -1,0 +1,51 @@
+[
+  {
+    "variant": "cq",
+    "bytes": 20548662,
+    "zip_bytes": 16508475,
+    "sha256": "84af1eda558bfde3651bca38541a7458df50216038c6a07bda455fa12f729d79",
+    "url": "https://github.com/Digital-Disconnections-LTD/whistle-coreml/releases/download/v0.1.0/whistle-coreml-cq.zip"
+  },
+  {
+    "variant": "full",
+    "bytes": 152018745,
+    "zip_bytes": 135500525,
+    "sha256": "ca63afe4d0bd65ebcd99c2bd47941ac817765d8e9e444cd2f3d7533de8b192fb",
+    "url": "https://github.com/Digital-Disconnections-LTD/whistle-coreml/releases/download/v0.1.0/whistle-coreml-full.zip"
+  },
+  {
+    "variant": "mixed",
+    "bytes": 79959298,
+    "zip_bytes": 72261163,
+    "sha256": "5c868fd0a085d02005360f1da9bc92785683c29375c87c75ece6bb4ffaa43af6",
+    "url": "https://github.com/Digital-Disconnections-LTD/whistle-coreml/releases/download/v0.1.0/whistle-coreml-mixed.zip"
+  },
+  {
+    "variant": "int8",
+    "bytes": 46269964,
+    "zip_bytes": 42517490,
+    "sha256": "e4f0b2a6bb04e16a84bb0c9fee49efeec8bf9cfdac778bf53dc08f3ba463e8e1",
+    "url": "https://github.com/Digital-Disconnections-LTD/whistle-coreml/releases/download/v0.1.0/whistle-coreml-int8.zip"
+  },
+  {
+    "variant": "int4",
+    "bytes": 28334780,
+    "zip_bytes": 24255538,
+    "sha256": "eb8d3fa56d411befdaa63593ec060d0b8eb32ca4ddd483a0d6723c71fc1c672f",
+    "url": "https://github.com/Digital-Disconnections-LTD/whistle-coreml/releases/download/v0.1.0/whistle-coreml-int4.zip"
+  },
+  {
+    "variant": "lut6",
+    "bytes": 57590157,
+    "zip_bytes": 32412640,
+    "sha256": "5aaba7972d2e4f35ff7e210519d1b8202465c5df94708dabdcd9ad985f9213d9",
+    "url": "https://github.com/Digital-Disconnections-LTD/whistle-coreml/releases/download/v0.1.0/whistle-coreml-lut6.zip"
+  },
+  {
+    "variant": "lut4",
+    "bytes": 31993276,
+    "zip_bytes": 22782104,
+    "sha256": "c621245692812443bd838887e0815f14bcf0888ed65185c314b586ab573fcf2e",
+    "url": "https://github.com/Digital-Disconnections-LTD/whistle-coreml/releases/download/v0.1.0/whistle-coreml-lut4.zip"
+  }
+]

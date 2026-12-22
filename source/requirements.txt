@@ -1,0 +1,7 @@
+coremltools==9.0
+torch==2.7.0
+numpy==2.2.6
+scipy==1.18.1
+protobuf==5.29.5
+safetensors==0.8.0
+soundfile==0.14.0

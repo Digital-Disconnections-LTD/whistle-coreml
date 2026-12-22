@@ -1,0 +1,27 @@
+Whistle Core ML
+Independent conversion and Swift examples by Digital Disconnections LTD, 2026.
+
+Whistle model and original weights by Cactus Compute, Inc.
+https://huggingface.co/Cactus-Compute/whistle/tree/88cb00eeb8928ddbcd410b491584f938ba030b07
+https://github.com/cactus-compute/cactus
+Distributed under the Apache License, Version 2.0. The original Whistle
+archive was converted to Core ML encoder and decoder programs. The original
+mixed CQ codes are retained in the CQ version. The other exports change
+storage precision or re-quantize selected weights. These are independent
+conversions. Cactus Compute has not endorsed the release.
+
+PyTorch port, tokenizer and weight mapping by mrfakename, Apache License 2.0
+https://huggingface.co/mrfakename/whistle-ONNX/tree/14fc92cb09ad5c271fe9a4ec4be70274790050d2/scripts
+The source directory includes cact.py, cactmap.json, fp16map.json, tok.py
+and weights.py from that revision. The adapted wt.py uses probability-space
+Sinkhorn normalization, explicit attention masks and fixed-capacity caches.
+The Swift front end and decoding logic follow the same reference implementation.
+
+Evaluation uses FLEURS by Alexis Conneau et al. (2022), CC BY 4.0.
+https://huggingface.co/datasets/google/fleurs
+https://creativecommons.org/licenses/by/4.0/
+Results report derived scores and identifiers. Test audio and reference
+transcripts are not redistributed.
+
+The Digital Disconnections name and logo identify the publisher.
+The Apache License does not grant trademark rights.
