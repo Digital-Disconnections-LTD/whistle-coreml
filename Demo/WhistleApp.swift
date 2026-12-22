@@ -114,7 +114,7 @@ struct ContentView: View {
                 Spacer()
                 Button {
                     #if os(macOS)
-                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.prepareForNewContents(with: .currentHostOnly)
                     NSPasteboard.general.setString(recorder.text, forType: .string)
                     #else
                     UIPasteboard.general.setItems([["public.utf8-plain-text": recorder.text]], options: [.localOnly: true])
@@ -131,7 +131,9 @@ struct ContentView: View {
             ZStack(alignment: .topLeading) {
                 if recorder.isRecording || recorder.isBusy {
                     ScrollView {
-                        Text(recorder.text.isEmpty ? recorder.status + "…" : recorder.text)
+                        let prefix = String(recorder.text.dropLast(recorder.pending.count))
+                        let settled = recorder.text.isEmpty ? recorder.status : prefix
+                        Text("\(Text(settled))\(Text(recorder.pending).foregroundStyle(Color.sky))")
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(5)
                     }.defaultScrollAnchor(.bottom, for: .sizeChanges)

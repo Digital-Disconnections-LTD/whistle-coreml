@@ -77,11 +77,11 @@ All exports originate from the same deployed weights. Replace the entire Models 
 
 ## How streaming works
 
-[Recorder.swift](Demo/Recorder.swift) transcribes a bounded window about every 700 ms during speech. WhistleMac highlights the changing end of the text until two consecutive previews agree. The final pass can correct any word in the current window. A pause provides a natural split. Continuous speech can still split at the eight-second boundary.
+[Recorder.swift](Demo/Recorder.swift) transcribes a bounded window about every 700 ms during speech. The apps highlight the changing end of the text until two consecutive previews agree. The final pass can correct any word in the current window. A pause provides a natural split. Continuous speech can still split at the eight-second boundary.
 
 [Audio.swift](Swift/Audio.swift) builds log-mel features with Accelerate. [Whistle.swift](Swift/Whistle.swift) runs the two Core ML programs, performs packed token-history lookups and advances the decoder one token at a time. Keep the runner loaded between calls when memory permits.
 
-The examples keep transcripts in memory. Copying or exporting moves text outside the editor. Recognition has no analytics or remote fallback. We tested prerecorded audio on Apple silicon and built the iOS targets. Physical iPhone microphone performance, peak memory and sustained power consumption still need device measurements.
+The examples keep transcripts in memory. The copy buttons use the current device’s clipboard, where other apps can read the text. Exporting writes the file to the location you choose. Recognition has no analytics or remote fallback. We tested prerecorded audio on Apple silicon and built the iOS targets. Physical iPhone microphone performance, peak memory and sustained power consumption still need device measurements.
 
 ## Credits
 
