@@ -5,3 +5,5 @@ scipy==1.18.1
 protobuf==5.29.5
 safetensors==0.8.0
 soundfile==0.14.0
+jiwer==4.0.0
+rapidfuzz==4.0.1

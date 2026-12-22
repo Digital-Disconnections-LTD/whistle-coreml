@@ -1,85 +1,79 @@
-# Whistle Core ML results
+# English and Spanish · Whistle Core ML v0.2
 
-The **20.55 MB release** (`cq`) made 915 word edits across 3,409 reference words on 224 short FLEURS clips. Its **26.84% word error rate** was close to the FP32 Core ML export (26.99%). Native Cactus scored better at 23.38% with the original audio and 23.56% with eight-second padding. Padding alone explains little of the observed gap. This sample is too small to rank close scores reliably.
+We transcribed 309 recordings containing 4,864 reference words. In the default Swift configuration, **36 of 3,662 English words** and **18 of 1,202 Spanish words** were omitted. Substitutions were the most frequent error.
 
-## Nine Core ML exports
+| Language | Runner | Replaced | Missing | Extra | Word error rate | Omission rate |
+|:--|:--|--:|--:|--:|--:|--:|
+| English | Original Whistle · Cactus 4.2.2 | 332 | 37 | 56 | 11.61% | 1.01% |
+| English | Swift · 1 | 402 | 48 | 65 | 14.06% | 1.31% |
+| English | **Swift · 3** | **342** | **36** | **57** | **11.88%** | **0.98%** |
+| English | Swift · 5 | 334 | 36 | 57 | 11.66% | 0.98% |
+| Spanish | Original Whistle · Cactus 4.2.2 | 104 | 19 | 13 | 11.31% | 1.58% |
+| Spanish | Swift · 1 | 105 | 18 | 16 | 11.56% | 1.50% |
+| Spanish | **Swift · 3** | **101** | **18** | **13** | **10.98%** | **1.50%** |
+| Spanish | Swift · 5 | 105 | 19 | 11 | 11.23% | 1.58% |
 
-The release preserves Whistle’s original 2-bit and 4-bit weight codes. `full` uses FP32 operations and `mixed` uses selective FP16. The integer variants use blockwise linear weight quantization. The LUT variants fit new weight palettes. Replacing the original codes with a new 2-bit palette saved 1.69 MB but caused 205 clips to reach the decoder limit.
+Word error rate (WER) divides the total replacements, missing words and extra words by the number of reference words. Omission rate counts only missing words, using the same denominator. The English default has 435 edits, including its 36 omissions. The original runtime and Swift use the same deployed Whistle weights. Differences of a few edits on this sample provide little evidence of an advantage in general use.
 
-| Export | MB | Edits | WER | Matches / 224 | Limit hits |
-|:--|--:|--:|--:|--:|--:|
-| [cq](cq.csv) | 20.55 | 915 | 26.84% | 208 | 0 |
-| [full](full.csv) | 152.02 | 920 | 26.99% | 224 | 0 |
-| [mixed](mixed.csv) | 79.96 | 910 | 26.69% | 207 | 0 |
-| [int8](int8.csv) | 46.27 | 915 | 26.84% | 200 | 0 |
-| [int4](int4.csv) | 28.33 | 954 | 27.98% | 87 | 0 |
-| [lut6](lut6.csv) | 57.59 | 936 | 27.46% | 122 | 1 |
-| [lut4](lut4.csv) | 31.99 | 968 | 28.40% | 50 | 0 |
-| [lut3](lut3.csv) | 24.73 | 1,275 | 37.40% | 20 | 5 |
-| [lut2](lut2.csv) | 18.86 | 10,044 | 294.63% | 0 | 205 |
+[Aggregate CSV](english-spanish.csv) · [Greedy](en-es-greedy.csv) · [Beam 3](en-es-beam3.csv) · [Beam 5](en-es-beam5.csv) · [Archived v0.1 quantization study](v0.1.md)
 
-MB counts uncompressed files in both model packages plus the tokenizer, mel filters and engram tables, in decimal millions of bytes. [Summary CSV](summary.csv) includes exact bytes. Matches compare SHA-256 digests of complete text token sequences against `full` on the same clip, before text normalization. Agreement measures fidelity to that export, independent of correctness. A limit hit means no end token within 96 decoder steps. All outputs count toward WER, which can exceed 100% when a decoder inserts extra words.
+## Data and limits
 
-## Word error rate by language (%)
+The [FLEURS test split](https://huggingface.co/datasets/google/fleurs/tree/70bb2e84b976b7e960aa89f1c648e09c59f894dd) supplied all US English and Latin American Spanish clips from 320 to 128,000 samples at 16 kHz. That gives 220 English clips and 89 Spanish clips, with 2,035 seconds of audio in total. Different readers can share a prompt. Each clip ran once per configuration, at its actual duration with the language supplied. The original runtime used the same audio with no extra padding.
 
-Each column covers 32 human recordings. The two [native Cactus](https://github.com/cactus-compute/cactus/tree/v4.2.2) rows use the same Whistle checkpoint and language hints. [cactus](cactus.csv) uses original lengths and [padded](padded.csv) appends zeros to eight seconds, as the Core ML runner does.
+We optimized against these recordings, including clips from earlier experiments. This is a development comparison. It does not estimate spontaneous conversation, automatic language detection, live partials, keyboard microphone capture, or long-form dictation. German, French, Italian, Dutch and Polish are also supported.
 
-| Runner | English | Spanish | German | French | Italian | Dutch | Polish | Pooled |
-|:--|--:|--:|--:|--:|--:|--:|--:|--:|
-| cq | 11.70 | 10.00 | 21.92 | 37.65 | 19.67 | 35.02 | 51.49 | 26.84 |
-| full | 11.70 | 10.00 | 22.31 | 37.65 | 19.67 | 35.80 | 51.24 | 26.99 |
-| mixed | 11.32 | 10.00 | 21.92 | 37.65 | 19.67 | 34.44 | 51.49 | 26.69 |
-| int8 | 11.70 | 10.00 | 21.92 | 38.31 | 19.67 | 34.24 | 51.49 | 26.84 |
-| int4 | 12.45 | 10.95 | 23.29 | 40.30 | 20.84 | 36.38 | 50.49 | 27.98 |
-| lut6 | 12.45 | 11.43 | 20.74 | 38.97 | 18.74 | 36.77 | 52.48 | 27.46 |
-| lut4 | 12.83 | 10.48 | 23.29 | 40.46 | 20.14 | 38.33 | 51.98 | 28.40 |
-| lut3 | 18.49 | 14.05 | 30.53 | 51.41 | 29.98 | 44.36 | 73.27 | 37.40 |
-| lut2 | 297.17 | 327.14 | 212.13 | 236.48 | 247.54 | 467.70 | 278.22 | 294.63 |
-| cactus | 9.81 | 8.81 | 18.98 | 31.34 | 18.74 | 32.10 | 43.81 | 23.38 |
-| padded | 9.25 | 9.52 | 19.37 | 32.67 | 18.74 | 31.52 | 43.56 | 23.56 |
+The scorer applies Unicode NFC, lowercases, then extracts alphanumeric runs from the transcript and column 3 of the original TSV. Numbers and names can count as different even if they sound alike. We align each recording independently with JiWER 4.0.0 / RapidFuzz 4.0.1 and pool edit counts. Different alignments can move errors between categories. Do not compare these scores directly with a benchmark using a different normalizer.
 
-[Google FLEURS](https://huggingface.co/datasets/google/fleurs/tree/70bb2e84b976b7e960aa89f1c648e09c59f894dd) test splits are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For each of `en_us`, `es_419`, `de_de`, `fr_fr`, `it_it`, `nl_nl` and `pl_pl`, [evaluate.py](../source/evaluate.py) keeps clips with 320–128,000 samples at 16 kHz, sorts by SHA-256 of the UTF-8 filename and takes the first 32. The reports include derived scores and identifiers without audio or transcripts.
+## Decoder and memory
 
-The Python Core ML runner uses CPU only, greedy decoding and a supplied language code. Both evaluators normalize references (test TSV column 3) and predictions to Unicode NFC, lowercase them and extract runs of letters and numbers. WER divides total word-level Levenshtein edits by total reference words, pooling counts across clips. This tests short, known-language speech. It does not measure language identification or continuous dictation.
+**Swift 1** selects the most likely next token. **Swift 3** keeps up to three paths and prunes any more than three natural-log units below the best cumulative score. **Swift 5** keeps completed sequences separately and ranks them by mean log probability per text token. Cactus [describes five beams with length normalization](https://cactuscompute.com/blog/whistle#the-model). Our implementation is independent. All three modes share encoder projections across candidates.
 
-## Swift performance on Apple M1 Ultra
+On an M1 Ultra running CPU-only Core ML, median times for one full recording were 85 ms for greedy and 173 ms for width 3 in one pass, then 84 ms for greedy and 314 ms for width 5 in a second pass. On each clip, greedy ran first. These include feature extraction and inference, excluding model load and file I/O. Width 5 saved five edits across both languages, but added three Spanish errors. The apps default to width 3 for final text.
 
-[Native trials](../Benchmark/results/variants.jsonl) use a separate 4.177625-second synthetic English clip with automatic language detection on macOS 27.2.1, Swift 6.4.4, CPU only. Each export ran in five fresh processes, interleaved by round. All 45 pairs were stable, with 20 text tokens and no limit hits.
+The 20.45 MB package size describes files on disk. With three paths, switching both attention caches from float32 to float16 reduces their maximum combined storage from 4,931,584 to 2,465,792 bytes. A controlled comparison before the final normalization change measured the following median peak process footprints. Each used five fresh processes and 30 repetitions of `en_us-10335587906469246566.wav` with cached model preparation.
 
-| Export | First load (s) | Median load (ms) | Cold (ms) | Warm (ms) | Warm RTF | Peak RSS (MiB) |
-|:--|--:|--:|--:|--:|--:|--:|
-| cq | 4.04 | 25.05 | 92.26 | 76.19 | 0.01824 | 140.8 |
-| full | 1.84 | 20.22 | 119.14 | 101.97 | 0.02441 | 196.1 |
-| mixed | 3.10 | 17.86 | 83.61 | 73.02 | 0.01748 | 119.8 |
-| int8 | 3.25 | 21.37 | 83.31 | 69.74 | 0.01669 | 120.1 |
-| int4 | 3.31 | 23.91 | 89.41 | 73.53 | 0.01760 | 140.4 |
-| lut6 | 6.03 | 286.10 | 195.97 | 144.96 | 0.03470 | 310.5 |
-| lut4 | 5.22 | 263.39 | 190.16 | 138.99 | 0.03327 | 309.9 |
-| lut3 | 5.20 | 292.95 | 222.68 | 161.82 | 0.03874 | 309.8 |
-| lut2 | 5.03 | 260.61 | 209.87 | 150.89 | 0.03612 | 313.4 |
+| Cache type | Greedy | Width 3 | First model load in a fresh directory |
+|:--|--:|--:|--:|
+| Float32 | 60.94 MiB | 61.77 MiB | 114.09 MiB |
+| Float16 | 55.11 MiB | 54.84 MiB | 115.97 MiB |
 
-First load is one observation. Other columns are medians, including the first trial. System caches stay enabled. Cold and warm time the first and second transcriptions after loading, excluding compilation and audio I/O. Warm real-time factor divides elapsed time by actual clip duration. RSS measures each process’s peak resident memory. See the [benchmark procedure](../Benchmark/README.md) for the clip recipe and compute policies. Its separate policy comparison uses different trials.
+First-load measurements used five separate directory copies. Lower cache memory did not reduce the cost of first-time specialization. One fresh-directory run of the **final** release peaked at 111.14 MiB and used 33.64 MiB after 30 width-3 passes. These are macOS process footprints, including runtime overhead. The iPhone keyboard needs its own measurements.
+
+## What changed inside the model
+
+The [training code](https://github.com/cactus-compute/cactus/blob/v4.4.0/cactus/model/whistle.py) excludes artificial padding during feature normalization, convolution and attention. The new model masks these positions while retaining a fixed eight-second maximum. [Cactus’s routing operation](https://github.com/cactus-compute/cactus/blob/v4.4.0/cactus/model/architecture.py#L105-L110) repeatedly normalizes a 4 × 4 matrix across rows and columns. The conversion now keeps the first row normalization in log space. Premature clipping of tiny columns previously distorted the result. [Numerical regression test](../source/check_sinkhorn.py)
+
+On the bilingual comparison, the previous unmasked CQ model with the new width-3 search had 561 edits. Adding masks produced 572 and correcting the normalization brought that to 567. We retained the masks for fidelity to the model’s actual-length inputs and for live previews. We observed the same greedy and width-3 token sequences with half and full cache precision on the final model. Simulating int8 activations in two alternative exports produced 576 and 580 width-3 edits before the normalization fix, so we left those changes out.
 
 ## Reproduce
 
-Use the [conversion scripts](../source/) to build the variants. Set `models` to a directory containing the nine exports under the names above. The evaluation uses [Cactus Compute’s Whistle](https://huggingface.co/Cactus-Compute/whistle) under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+Start from the repository root with the environment in the [conversion guide](../source/README.md). The included Swift models need no conversion. To score the original engine too, compile the optional original-runtime comparator described there.
 
 ```sh
-# From the repository root, validate the bundled reports and recalculate the summary.
-python3 source/summarize.py "$models" > regenerated.csv
-diff -u Results/summary.csv regenerated.csv
-
-# To rescore the release, set data to a local directory for the FLEURS downloads.
-bash source/fetch_fleurs.sh "$data"
-python3 source/evaluate.py "$data" --prepare
-python3 source/evaluate.py "$data" --models Models --out "$data/cq.csv"
-
-# For the native comparison, compile Benchmark/baseline.cpp against Cactus v4.2.2.
-# Set baseline to the executable and cact to the original whistle.cact archive.
-python3 source/baseline.py "$data" "$baseline" "$cact" "$data/cactus.csv"
-python3 source/baseline.py "$data" "$baseline" "$cact" "$data/padded.csv" --pad
-
-# Set clip to the en.wav generated by the benchmark procedure.
-bash Benchmark/run.sh "$clip" cq="$models/cq" mixed="$models/mixed" int8="$models/int8" int4="$models/int4" \
-  lut6="$models/lut6" lut4="$models/lut4" lut3="$models/lut3" lut2="$models/lut2" full="$models/full"
+mkdir -p build/results
+bash source/fetch_fleurs.sh build/fleurs --bilingual
+python source/prepare_bilingual.py build/fleurs build/bilingual
+swiftc -O -swift-version 6 Swift/Audio.swift Swift/Whistle.swift Tests/Evaluate.swift -o build/Evaluate
+for width in 3 5; do
+  build/Evaluate Models build/bilingual "$width" > "build/results/width$width.jsonl"
+  python source/score_swift.py build/bilingual "build/results/width$width.jsonl" --models Models --out build/results
+done
+python source/score_bilingual.py build/bilingual Models build/results/english-spanish.csv \
+  build/results/width3.jsonl build/results/width5.jsonl --original build/compare build/whistle.cact
+diff Results/english-spanish.csv build/results/english-spanish.csv
 ```
+
+Omit `--original build/compare build/whistle.cact` and the final diff to run only Swift. Predictions can differ with Core ML versions, compute units and hardware.
+
+```sh
+mkdir -p build/compiled
+for model in Encoder Decoder; do
+  xcrun coremlcompiler compile "Models/$model.mlpackage" build/compiled
+done
+cp Models/{engrams.cq2,mel.f32,tokenizer.json} build/compiled/
+swiftc -O -swift-version 6 Swift/Audio.swift Swift/Whistle.swift Tests/MemoryCheck.swift -o build/MemoryCheck
+build/MemoryCheck build/compiled build/bilingual/selected/en_us-10335587906469246566.wav 3 30
+```
+
+FLEURS by Alexis Conneau et al. (2022) is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We publish the scores, clip identifiers and token digests. Audio and reference transcripts stay outside the repository.

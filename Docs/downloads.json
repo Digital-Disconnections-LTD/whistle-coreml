@@ -1,5 +1,12 @@
 [
   {
+    "variant": "cq-v2",
+    "bytes": 20453299,
+    "zip_bytes": 16493516,
+    "sha256": "9069001dfda390b88b20cceb5e0d14a0d7305df682c4d832e0dcc402d694edcf",
+    "url": "https://github.com/Digital-Disconnections-LTD/whistle-coreml/releases/download/v0.2.0/whistle-coreml-cq-v0.2.0.zip"
+  },
+  {
     "variant": "cq",
     "bytes": 20548662,
     "zip_bytes": 16508475,

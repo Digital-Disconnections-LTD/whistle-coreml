@@ -1,0 +1,9 @@
+system,locale,clips,words,substitutions,deletions,insertions,word_error_pct,deletion_pct
+Cactus 4.2.2,en_us,220,3662,332,37,56,11.61,1.01
+Cactus 4.2.2,es_419,89,1202,104,19,13,11.31,1.58
+Swift 1,en_us,220,3662,402,48,65,14.06,1.31
+Swift 1,es_419,89,1202,105,18,16,11.56,1.50
+Swift 3,en_us,220,3662,342,36,57,11.88,0.98
+Swift 3,es_419,89,1202,101,18,13,10.98,1.50
+Swift 5,en_us,220,3662,334,36,57,11.66,0.98
+Swift 5,es_419,89,1202,105,19,11,11.23,1.58

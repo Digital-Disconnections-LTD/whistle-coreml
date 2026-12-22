@@ -1,5 +1,5 @@
 #!/bin/bash
-# Download only the seven evaluation splits, never part of the release.
+# Download the test splits, never part of the release.
 set -euo pipefail
 dir="${1:?provide a data directory}"
 mkdir -p "$dir"
@@ -10,7 +10,9 @@ fetch() {
         mv "$2.part" "$2"
     fi
 }
-for lang in en_us es_419 de_de fr_fr it_it nl_nl pl_pl; do
+langs=(en_us es_419)
+if [[ "${2:-}" != "--bilingual" ]]; then langs+=(de_de fr_fr it_it nl_nl pl_pl); fi
+for lang in "${langs[@]}"; do
     fetch "$base/$lang/test.tsv" "$dir/$lang.tsv"
     fetch "$base/$lang/audio/test.tar.gz" "$dir/$lang-full.tar.gz"
 done

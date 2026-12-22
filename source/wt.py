@@ -34,14 +34,19 @@ def kron(z, a, b):
     return z.reshape(*sh, a.shape[0] * b.shape[0])
 
 
-def sinkhorn(L, it=20, stable=False):
-    # Equivalent row/column normalization in probability space. Starting
-    # with softmax avoids overflowing on the first row normalization.
-    p = torch.softmax(L, -1)
-    for i in range(it):
-        if i:
-            p = p / p.sum(-1, keepdim=True).clamp_min(1e-7)
-        p = p / p.sum(-2, keepdim=True).clamp_min(1e-7)
+def sinkhorn(L, it=20):
+    # Cactus applies 20 row/column pairs of log-domain normalization.
+    # Even an entire column can underflow after the first row softmax.
+    # Normalize the rows in log space, then use softmax on the columns.
+    # Each row now sums to at least 1/4, because no column total could
+    # exceed 4. The same bound alternates through all remaining steps.
+    # coremltools 9 lowers log_softmax as log(softmax(x)), risking
+    # underflow. Subtract the row maximum before exponentiation.
+    z = L - torch.amax(L, dim=-1, keepdim=True)
+    p = torch.softmax(z - torch.log(torch.exp(z).sum(-1, keepdim=True)), dim=-2)
+    for _ in range(1, it):
+        p = p / p.sum(-1, keepdim=True)
+        p = p / p.sum(-2, keepdim=True)
     return p
 
 
@@ -111,26 +116,29 @@ class Common(nn.Module):
         u = (hpre[..., None] * st).sum(1)
         y = block_fn(u) - u
         hpost = 2 * torch.sigmoid(g('a_post') * (nx @ g('phi_post')) + g('b_post') + post_off)
-        hres = sinkhorn(g('a_res') * (nx @ g('phi_res')).reshape(T, LANES, LANES) + g('b_res'), stable=getattr(self, 'stable_lse', False))
+        hres = sinkhorn(g('a_res') * (nx @ g('phi_res')).reshape(T, LANES, LANES) + g('b_res'))
         return torch.matmul(hres, st) + hpost[..., None] * y[:, None, :]
 
 
 class Encoder(Common):
     """mel [T, 80] (normalised log-mel) -> cross-attention K [8, 8, S, 48], V [8, 8, S, 64]."""
 
-    def stem(self, m):
+    def stem(self, m, valid):
         x = m[None, None]
         cw = lambda k: self.p(k).permute(3, 2, 0, 1)
         x = F.silu(F.conv2d(x, cw('stem/w'), stride=2, padding=1))
+        if valid is not None: x = x * valid[::2][None,None,:,None]
         x = F.conv2d(x, cw('stem/dw_1'), stride=2, padding=1, groups=128)
         x = F.silu(torch.matmul(x.permute(0, 2, 3, 1), self.p('stem/pw_1/kernel')).permute(0, 3, 1, 2))
+        if valid is not None: x = x * valid[::4][None,None,:,None]
         x = F.conv2d(x, cw('stem/dw_2'), stride=2, padding=1, groups=128)
         x = F.silu(torch.matmul(x.permute(0, 2, 3, 1), self.p('stem/pw_2/kernel')).permute(0, 3, 1, 2))
+        if valid is not None: x = x * valid[::8][None,None,:,None]
         H = x.shape[2]
         x = x[0].permute(1, 0, 2).reshape(H, 128 * x.shape[3])
         return x @ self.p('stem/out/kernel')
 
-    def attn(self, x, l, cos, sin):
+    def attn(self, x, l, cos, sin, bias):
         B = 'encoder/layers/block/self_attn/'
         g = lambda n: self.p(B + n, l)
         T = x.shape[0]
@@ -140,37 +148,43 @@ class Encoder(Common):
         q = rope_half(zn(q, g('q_norm/scale')), cos, sin)
         k = rope_half(zn(k, g('k_norm/scale')), cos, sin)
         k = heads(k); v = heads(v)
-        a = torch.softmax(q @ k.transpose(1, 2) * (1 / math.sqrt(48)), -1)
+        scores = q @ k.transpose(1, 2) * (1 / math.sqrt(48))
+        a = torch.softmax(scores if bias is None else scores + bias, -1)
         o = (a @ v).transpose(0, 1).reshape(T, 512)
         o = o * torch.sigmoid(x @ g('gate_proj/kernel'))
         return o @ g('out_proj/kernel')
 
-    def conv(self, x, l):
+    def conv(self, x, l, valid):
         B = 'encoder/layers/block/'
         c = zn(x, self.p(B + 'conv_norm/scale', l)) @ self.p(B + 'pw1/kernel', l)
         c = c[:, :512] * torch.sigmoid(c[:, 512:])
+        if valid is not None: c = c * valid[:,None]
         dw = self.p(B + 'dw', l)[:, 0, :]  # 9, 512
         c = F.conv1d(c.transpose(0, 1)[None], dw.transpose(0, 1)[:, None, :], padding=4, groups=512)[0].transpose(0, 1)
         c = F.silu(zn(c, self.p(B + 'conv_out_norm/scale', l)))
         return c @ self.p(B + 'pw2/kernel', l)
 
-    def block(self, u, l, cos, sin):
+    def block(self, u, l, cos, sin, valid, bias):
         B = 'encoder/layers/block/'
         g = lambda n: self.p(B + n, l)
         h = u + 0.5 * self.hada(zn(u, g('pre_hada_norm_0/scale')), B + 'hadamard_mlp_0/', l)
-        h = h + torch.sigmoid(g('attn_gate')) * zn(self.attn(zn(h, g('ZCRMSNorm_0/scale')), l, cos, sin), g('post_attn_norm/scale'))
-        h = h + self.conv(h, l)
+        h = h + torch.sigmoid(g('attn_gate')) * zn(self.attn(zn(h, g('ZCRMSNorm_0/scale')), l, cos, sin, bias), g('post_attn_norm/scale'))
+        h = h + self.conv(h, l, valid)
         return h + 0.5 * self.hada(zn(h, g('pre_hada_norm/scale')), B + 'hadamard_mlp/', l)
 
-    def encode(self, mel):
-        x = self.stem(mel)
+    def encode(self, mel, valid=None):
+        # The stem halves time three times. Round up at each stage just as
+        # the training model does. Padding must never enter a neighbor's conv.
+        x = self.stem(mel, valid)
+        valid = None if valid is None else valid[::8]
+        bias = None if valid is None else (valid - 1) * 10000
         T = x.shape[0]
         pos = torch.arange(T, dtype=torch.float32)[:, None]
         f = torch.exp(torch.arange(0, 48, 2, dtype=torch.float32) * (-math.log(1e5) / 48))
         cos, sin = torch.cos(pos * f), torch.sin(pos * f)
         st = x[:, None, :].expand(T, LANES, D)
         for l in range(8):
-            st = self.mhc_step(st, l, 'encoder/mhc_', lambda u, l=l: self.block(u, l, cos, sin))
+            st = self.mhc_step(st, l, 'encoder/mhc_', lambda u, l=l: self.block(u, l, cos, sin, valid, bias))
         enc = zn(st.mean(1), self.p('encoder/final_norm/scale'))
         # sinusoidal position signal on the memory (gated, pe_gate ~ -6.1)
         i = torch.arange(256, dtype=torch.float32)
@@ -178,8 +192,8 @@ class Encoder(Common):
         a = pos * fr
         return enc + torch.sigmoid(self.p('pe_gate')) * torch.cat([torch.sin(a), torch.cos(a)], -1)
 
-    def forward(self, mel):
-        mem = self.encode(mel)
+    def forward(self, mel, valid=None):
+        mem = self.encode(mel, valid)
         S_ = mem.shape[0]
         B = 'stack/layers/block/cross_attn/'
         ks, vs = [], []
@@ -225,16 +239,17 @@ class DecoderStep(Common):
         new_prev = torch.cat([prev_l[1:2], cur], 0)
         return o @ g('out_proj/kernel'), new_prev, k, v
 
-    def cross(self, x, l, ck_l, cv_l):
+    def cross(self, x, l, ck_l, cv_l, audio_mask):
         B = 'stack/layers/block/cross_attn/'
         g = lambda n: self.p(B + n, l)
         q = zn((x @ g('q_proj/kernel')).reshape(8, 1, 48), g('q_norm/scale'))
-        a = torch.softmax(q @ ck_l.transpose(1, 2) * (1 / math.sqrt(48)), -1)  # 8,1,S
+        scores = q @ ck_l.transpose(1, 2) * (1 / math.sqrt(48))
+        a = torch.softmax(scores if audio_mask is None else scores + audio_mask, -1)  # 8,1,S
         o = (a @ cv_l).reshape(1, 512)
         o = o * torch.sigmoid(x @ g('gate_proj/kernel'))
         return o @ g('out_proj/kernel'), a[:, 0]
 
-    def forward(self, tok, pos, efeat, prev, kc, vc, ck, cv, mask):
+    def forward(self, tok, pos, efeat, prev, kc, vc, ck, cv, mask, audio_mask=None):
         B = 'stack/layers/block/'
         x = self.p('embedding/embedding')[tok] * math.sqrt(D)  # 1,512
         f = torch.exp(torch.arange(0, 48, 2, dtype=torch.float32) * (-math.log(1e5) / 48))
@@ -255,7 +270,7 @@ class DecoderStep(Common):
             sa, npv, K, V = self.self_attn(zn(h, g('ZCRMSNorm_0/scale')), l, prev[l], kc[l], vc[l], cos, sin, mask)
             outs[l] = (npv, K, V)
             h = h + torch.sigmoid(g('attn_gate')) * zn(sa, g('post_attn_norm/scale'))
-            ca, a = self.cross(zn(h, g('cross_norm/scale')), l, ck[l], cv[l])
+            ca, a = self.cross(zn(h, g('cross_norm/scale')), l, ck[l], cv[l], audio_mask)
             if l in TS_LAYERS: atts.append(a)
             h = h + torch.sigmoid(g('cross_gate')) * zn(ca, g('post_cross_norm/scale'))
             return h + self.hada(zn(h, g('pre_hada_norm/scale')), B + 'hadamard_mlp/', l)

@@ -9,11 +9,11 @@ private actor SpeechModel {
         if model == nil { model = try Whistle(directory: directory, computeUnits: .cpuOnly) }
     }
 
-    func decode(_ samples: [Float], language: String) throws -> String {
+    func decode(_ samples: [Float], language: String, width: Int) throws -> String {
         try Task.checkCancellation()
         guard let model else { throw WhistleError("Speech model unavailable.") }
         return try autoreleasepool {
-            try model.transcribe(samples, language: language).text
+            try model.transcribe(samples, language: language, beamWidth: width).text
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
@@ -76,6 +76,15 @@ final class Recorder {
     private(set) var level: Float = 0
     private(set) var status = "Ready"
     var text = ""
+    private(set) var pending = ""
+    private(set) var livePhrase = ""
+    private(set) var elapsed: TimeInterval = 0
+    var finalWidth = 3
+    @ObservationIgnored var onEnd: ((String?) -> Void)?
+    func warmUp() async {
+        do { try await model.prepare(directory: directory) }
+        catch { self.error = error.localizedDescription }
+    }
     var language = "auto"
     var error: String?
 
@@ -109,16 +118,21 @@ final class Recorder {
         stopInput()
         text = original
         reset()
+        onEnd?(nil)
     }
 
     // Allows exercising the same streaming path with 16 kHz PCM and no microphone.
     func begin(input: AsyncThrowingStream<[Float], Error>?) {
         guard session == nil else { return }
         original = text
+        elapsed = 0
+        pending = ""
+        livePhrase = ""
         error = nil
         isBusy = true
         status = "Preparing…"
         let selected = language
+        let width = finalWidth
         session = Task {
             do {
                 if input == nil {
@@ -134,19 +148,24 @@ final class Recorder {
                 isBusy = false
                 isRecording = true
                 status = "Listening"
-                try await consume(stream, language: selected)
+                try await consume(stream, language: selected, width: width)
                 try Task.checkCancellation()
             } catch {
                 guard !Task.isCancelled else { return }
                 self.error = error.localizedDescription
             }
+            let added = String(text.dropFirst(original.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if self.error != nil { text = original }
             stopInput()
             reset()
+            onEnd?(self.error == nil ? added : nil)
         }
     }
 
     private func reset() {
         original = ""
+        pending = ""
+        livePhrase = ""
         session = nil
         level = 0
         isRecording = false
@@ -212,24 +231,35 @@ final class Recorder {
         #endif
     }
 
-    private func consume(_ stream: Microphone.Stream, language: String) async throws {
+    private func consume(_ stream: Microphone.Stream, language: String, width: Int) async throws {
         var committed = original
         var samples = [Float]()
-        var voiced = 0
-        var quiet = 0
-        var lastPreview = 0
+        var voiced = 0, quiet = 0, lastPreview = 0, received = 0
+        var bestPause = (at: 0, length: 0)
+        var lastPhrase = ""
+        samples.reserveCapacity(128000)
 
-        func render(commit: Bool) async throws {
-            guard voiced >= 1600 else { return }
-            let phrase = try await model.decode(samples, language: language)
+        func render(end: Int, commit: Bool) async throws {
+            guard voiced >= 1600, end >= 1600 else { return }
+            let phrase = try await model.decode(Array(samples.prefix(end)), language: language, width: commit ? width : 1)
             try Task.checkCancellation()
             let spacer = committed.isEmpty || committed.last?.isWhitespace == true || phrase.isEmpty ? "" : " "
             text = committed + spacer + phrase
-            if commit { committed = text }
+            livePhrase = phrase
+            if commit {
+                committed = text
+                pending = ""
+                lastPhrase = ""
+            } else {
+                pending = Self.unsettled(previous: lastPhrase, current: phrase)
+                lastPhrase = phrase
+            }
         }
 
         for try await chunk in stream {
             try Task.checkCancellation()
+            received += chunk.count
+            elapsed = Double(received) / 16000
             var start = 0
             while start < chunk.count {
                 let end = min(chunk.count, start + 128000 - samples.count, start + 640)
@@ -244,22 +274,41 @@ final class Recorder {
                 }
                 samples.append(contentsOf: frame)
                 start = end
-                // Prefer a pause near the window boundary. Never decode beyond eight seconds.
-                if samples.count == 128000 || (samples.count >= 80000 && quiet >= 4800) {
-                    try await render(commit: true)
-                    samples.removeAll(keepingCapacity: true)
+                if voiced == 0 {
+                    if samples.count > 3200 { samples.removeFirst(samples.count - 3200) }
                     quiet = 0
-                    voiced = 0
-                    lastPreview = 0
-                } else if voiced == 0 && samples.count > 3200 {
-                    samples.removeFirst(samples.count - 3200)
-                } else if isRecording && samples.count - lastPreview >= 11200 && quiet < 11200 {
-                    try await render(commit: false)
+                    continue
+                }
+                if samples.count >= 64000 && quiet >= 1600 && quiet > bestPause.length {
+                    bestPause = (samples.count - quiet / 2, quiet)
+                }
+                // Prefer a natural break. When the window fills mid-word,
+                // replay everything after the best recent pause in the next window.
+                if samples.count == 128000 || quiet >= 9600 {
+                    let split = (quiet < 1600 && bestPause.at > 0) ? bestPause.at : samples.count
+                    try await render(end: split, commit: true)
+                    samples.removeFirst(split)
+                    voiced = samples.count - min(quiet, samples.count)
+                    quiet = min(quiet, samples.count)
+                    lastPreview = samples.count
+                    bestPause = (0, 0)
+                } else if isRecording && samples.count - lastPreview >= 11200 {
+                    try await render(end: samples.count, commit: false)
                     lastPreview = samples.count
                 }
             }
         }
         try Task.checkCancellation()
-        try await render(commit: true)
+        try await render(end: samples.count, commit: true)
+    }
+
+    /// Two matching passes stabilize the visible prefix. The final beam pass
+    /// can still correct any word in this window. No interim text is exported.
+    static func unsettled(previous: String, current: String) -> String {
+        let before = previous.split(whereSeparator: \.isWhitespace)
+        let now = current.split(whereSeparator: \.isWhitespace)
+        var common = 0
+        while common < min(before.count, now.count), before[common] == now[common] { common += 1 }
+        return common < now.count ? String(current[now[common].startIndex...]) : ""
     }
 }

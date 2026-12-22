@@ -29,7 +29,21 @@ def coreml(root, units):
         return model.predict
     return load("Encoder"), load("Decoder")
 
-def reference(cact, checkpoint):
+def features(samples, fb, encoder):
+    """Mirror the Swift runner. Detect the v0.2 input by name."""
+    model = getattr(encoder, "__self__", None)
+    masked = (any(t.name == "valid" for t in model.get_spec().description.input)
+              if model is not None else getattr(encoder, "masked", False))
+    if not masked:
+        x = np.pad(samples, (0, 128000 - len(samples)))
+        return {"mel": wt.mel_features(x, fb)}, {}
+    n = len(samples) // 160
+    mel = np.pad(wt.mel_features(samples, fb), ((0, 800 - n), (0, 0)))
+    valid = (np.arange(800) < n).astype(np.float32)
+    return {"mel": mel, "valid": valid}, {"audio_mask": (valid[::8] - 1) * 10000}
+
+
+def reference(cact, checkpoint, masked=False):
     import torch
     import export
     torch.set_grad_enabled(False)
@@ -40,6 +54,7 @@ def reference(cact, checkpoint):
         def predict(inputs):
             tensors=[torch.from_numpy(v) for v in inputs.values()]
             return {name:v.numpy() for name,v in zip(names,module(*tensors))}
+        predict.masked = masked
         return predict
     return net(wt.Encoder,["cross_k","cross_v"]),net(wt.DecoderStep,["logits","prev_out","new_k","new_v"])
 
@@ -47,15 +62,14 @@ def run(path, lang, fb, tables, tokenizer, encoder, decoder):
     x,rate=sf.read(path,dtype="float32",always_2d=True)
     if rate!=16000 or len(x)<320 or len(x)>128000 or not np.isfinite(x).all():
         raise ValueError("Supply a 16 kHz audio clip between 20 ms and 8 s.")
-    x=np.pad(x.mean(axis=1),(0,128000-len(x)))
-    mel=wt.mel_features(x,fb)
+    audio, extra = features(x.mean(axis=1),fb,encoder)
     start=time.perf_counter()
-    mem=encoder(dict(mel=mel))
+    mem=encoder(audio)
     for a in mem.values():
         if not np.isfinite(a).all(): raise ValueError("Nonfinite encoder output")
     prev=np.zeros((8,2,608),np.float32)
-    k=np.zeros((8,2,96,48),np.float32)
-    v=np.zeros((8,2,96,64),np.float32)
+    k=np.zeros((8,2,96,48),mem["cross_k"].dtype)
+    v=np.zeros((8,2,96,64),mem["cross_v"].dtype)
     tokens=[2]
     truncated=True
     for i in range(96):
@@ -64,7 +78,7 @@ def run(path, lang, fb, tables, tokenizer, encoder, decoder):
         mask[-1]=0
         out=decoder(dict(token=np.array([tokens[-1]],np.int32),pos=np.array([i],np.int32),
             efeat=wt.engram_feat(tables,tokens,i),prev=prev,past_k=k,past_v=v,
-            cross_k=mem["cross_k"],cross_v=mem["cross_v"],mask=mask))
+            cross_k=mem["cross_k"],cross_v=mem["cross_v"],mask=mask,**extra))
         prev=out["prev_out"]
         k[:,:,i:i+1]=out["new_k"]
         v[:,:,i:i+1]=out["new_v"]
@@ -90,11 +104,12 @@ if __name__=="__main__":
     ap.add_argument("--lang",choices=["auto","from-file"]+wt.LANGS,default="auto")
     ap.add_argument("--units",default="CPU_ONLY",choices=["CPU_ONLY","ALL","CPU_AND_NE"])
     ap.add_argument("--reference",nargs=2,type=Path,metavar=("CACT","CHECKPOINT"))
+    ap.add_argument("--masked",action="store_true",help="Enable padding masks for the PyTorch reference")
     a=ap.parse_args()
     tokenizer=RefTokenizer(json.loads((a.models/"tokenizer.json").read_text()))
     tables=read_tables(a.models/"engrams.cq2")
     fb=np.fromfile(a.models/"mel.f32",dtype="<f4").reshape(257,80)
-    models=reference(*a.reference) if a.reference else coreml(a.models,a.units)
+    models=reference(*a.reference,masked=a.masked) if a.reference else coreml(a.models,a.units)
     for path in a.wav:
         lang=path.stem if a.lang=="from-file" else a.lang
         print(json.dumps(run(path,lang,fb,tables,tokenizer,*models),ensure_ascii=False),flush=True)
